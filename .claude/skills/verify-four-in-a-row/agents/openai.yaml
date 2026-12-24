@@ -1,0 +1,3 @@
+interface:
+  display_name: "Verify Four-in-a-Row"
+  short_description: "Launch Four-in-a-Row locally and verify friend, computer, and board controls in Chrome"
