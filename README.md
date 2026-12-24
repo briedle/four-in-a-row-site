@@ -13,3 +13,7 @@ Four-in-a-Row is a two-player connection game in which the players first choose 
 - Winning condition detection for vertical, horizontal, and diagonal connections.
 - Simple and intuitive user interface.
 
+
+## Tests
+
+Run `node --test` to check the rules. It needs Node.js and nothing else.
