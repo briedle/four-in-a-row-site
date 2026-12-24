@@ -1,13 +1,30 @@
 "use strict";
+const MIN_BOARD_SIZE = 4;
+const MAX_BOARD_SIZE = 10;
+const DEFAULT_ROWS = 6;
+const DEFAULT_COLUMNS = 7;
+
 let board;
 let boardView;
 let game;
+let notificationTimerId = null;
+let activeCelebration = null;
+
+function normalizeBoardDimension(value, fallback) {
+    const parsed = typeof value === 'number' ? value : parseInt(value, 10);
+    const base = Number.isFinite(parsed) ? Math.trunc(parsed) : fallback;
+    return Math.min(MAX_BOARD_SIZE, Math.max(MIN_BOARD_SIZE, base));
+}
 
 // Get a function that initializes the board, boardView and Game once the 
 // DOMContent has been loaded
 function initializeEverything() {
-    const newRows = parseInt(document.getElementById('rows').value, 10);
-    const newColumns = parseInt(document.getElementById('columns').value, 10);
+    const rowsInput = document.getElementById('rows');
+    const columnsInput = document.getElementById('columns');
+    const newRows = normalizeBoardDimension(rowsInput.value, board ? board.rows : DEFAULT_ROWS);
+    const newColumns = normalizeBoardDimension(columnsInput.value, board ? board.columns : DEFAULT_COLUMNS);
+    rowsInput.value = String(newRows);
+    columnsInput.value = String(newColumns);
     const newPlayer1Type = document.getElementById('player1-type-selector').value;
     const newPlayer2Type = document.getElementById('player2-type-selector').value;
 
@@ -85,10 +102,10 @@ class GameHistory {
 
 class ConnectFourBoard {
 
-    constructor(rows, columns) {
+    constructor(rows = DEFAULT_ROWS, columns = DEFAULT_COLUMNS) {
         this.boardViews = []; // observers of board
-        this.rows = rows;
-        this.columns = columns;
+        this.rows = normalizeBoardDimension(rows, DEFAULT_ROWS);
+        this.columns = normalizeBoardDimension(columns, DEFAULT_COLUMNS);
         // create board, the underlying data structure
         this.initializeBoard()
         // get the currently legal moves (which will be all columns at init)
@@ -113,8 +130,8 @@ class ConnectFourBoard {
     }
 
     reset(rows, columns) {
-        this.rows = rows || this.rows;
-        this.columns = columns || this.columns;
+        this.rows = normalizeBoardDimension(rows, this.rows);
+        this.columns = normalizeBoardDimension(columns, this.columns);
         // Reinitialize the board
         this.initializeBoard();
         // Reset other state variables
@@ -374,11 +391,30 @@ class ConnectFourBoardView {
         this.boardView = document.getElementById('gameBoard');
         this.boardView.innerHTML = '';
     
-        const cellWidth = Math.min(
-            window.innerWidth / (1.4 * this.board.columns),
-            window.innerHeight / (1.4 * this.board.rows),
-             this.max_cell_size
-        );
+        const bodyStyle = window.getComputedStyle(document.body);
+        const horizontalInset =
+            (parseFloat(bodyStyle.paddingLeft) || 0) +
+            (parseFloat(bodyStyle.paddingRight) || 0) +
+            (parseFloat(bodyStyle.borderLeftWidth) || 0) +
+            (parseFloat(bodyStyle.borderRightWidth) || 0);
+        const availableWidth = Math.max(160, document.documentElement.clientWidth - horizontalInset - 8);
+        const boardTop = this.boardView.offsetTop;
+        const newGameButton = document.getElementById('new-game-button');
+        const buttonHeight = newGameButton ? newGameButton.getBoundingClientRect().height : 50;
+        const bottomInset =
+            (parseFloat(bodyStyle.paddingBottom) || 0) +
+            (parseFloat(bodyStyle.borderBottomWidth) || 0) +
+            20;
+        const availableHeight = Math.max(220, window.innerHeight - boardTop - buttonHeight - bottomInset);
+        const cellMargin = 4;
+        const cellWidth = Math.floor(Math.max(
+            16,
+            Math.min(
+                (availableWidth / this.board.columns) - cellMargin,
+                (availableHeight / this.board.rows) - cellMargin,
+                this.max_cell_size
+            )
+        ));
         const cellHeight = cellWidth;
         // console.log(`window.innerWidth: ${window.innerWidth}`)
         // console.log(`window.innerHeight: ${window.innerHeight}`)
@@ -409,9 +445,15 @@ class ConnectFourBoardView {
     }
 
     addMoveToBoardView() {
+        if (this.board.mostRecentMove.row === null || this.board.mostRecentMove.column === null) {
+            return;
+        }
         let cell = document.querySelector(
             `.board-row:nth-child(${this.board.mostRecentMove.row + 1}) .board-cell:nth-child(${this.board.mostRecentMove.column + 1})`
         );
+        if (!cell) {
+            return;
+        }
         if (this.board.mostRecentPlayer === 1) {
             cell.classList.add('player-1')
         } else {
@@ -472,6 +514,8 @@ class ConnectFourGame {
         this.boardView = boardView;
         this.player1Type = player1Type;
         this.player2Type = player2Type;
+        this.computerMoveTimeoutId = null;
+        this.gameGeneration = 0;
         this.initializeComputerPlayers();
         this.currentPlayer = 1;
         this.currentPlayerType = this.player1Type;
@@ -505,7 +549,18 @@ class ConnectFourGame {
         }
     }
 
+    cancelPendingComputerMove() {
+        if (this.computerMoveTimeoutId !== null) {
+            clearTimeout(this.computerMoveTimeoutId);
+            this.computerMoveTimeoutId = null;
+        }
+    }
+
     reset(player1Type, player2Type) {
+        this.gameGeneration += 1;
+        this.cancelPendingComputerMove();
+        clearNotification();
+        clearWinningCelebration();
         if (!(player1Type instanceof Event)) {
             // Note: the logical OR operator returns the first truthy value.
             this.player1Type = player1Type || this.player1Type;
@@ -530,6 +585,9 @@ class ConnectFourGame {
 
     play(column) {
         console.log('play called')
+        if (this.board.gameState !== 'undecided') {
+            return;
+        }
         // if (this.currentPlayerType === 'computer') {
         //     column = this.executeComputerMove();
         // }
@@ -563,9 +621,10 @@ class ConnectFourGame {
                 this.executeComputerMove();
             }
         } else {
-            // Upon clicking the board, reset the board in the case of a 
-            // victory or tie
+            // Stop accepting moves and wait for a single click to start a new game
+            this.cancelPendingComputerMove();
             var gameBoard = document.getElementById('gameBoard');
+            gameBoard.removeEventListener('click', this.handleBoardClick);
             gameBoard.addEventListener('click', this.boundReset);
         }
         console.log('play finished')
@@ -605,18 +664,24 @@ class ConnectFourGame {
     
     executeComputerMove() {
         console.log('executeComputerMove called')
-        if (this.currentPlayerType === 'computer') {
+        this.cancelPendingComputerMove();
+        if (this.currentPlayerType === 'computer' && this.board.gameState === 'undecided') {
             // Fetch the delay from the input element
             const requestedDelay = parseInt(document.getElementById('delay-time').value, 10);
             const minimumDelay = 100;
             const defaultDelay = 750; // Default delay if input is invalid
             // Use Math.max to ensure the delay is not less than the minimum
             const delay = Math.max(isNaN(requestedDelay) ? defaultDelay : requestedDelay, minimumDelay);
+            const generation = this.gameGeneration;
     
-            setTimeout(() => {
-                // additional check because the player may have switched
-                // to human.
-                if (this.currentPlayerType === 'computer') { 
+            this.computerMoveTimeoutId = setTimeout(() => {
+                this.computerMoveTimeoutId = null;
+                // Ignore stale timers if the game reset, ended, or switched to human.
+                if (
+                    generation === this.gameGeneration &&
+                    this.board.gameState === 'undecided' &&
+                    this.currentPlayerType === 'computer'
+                ) { 
                     const computerMove = this.calculateComputerMove();
                     this.play(computerMove);
                 }
@@ -655,7 +720,7 @@ class ConnectFourGame {
                 error instanceof IllegalMoveError &&
                 this.currentPlayerType === 'human'
             ) {
-                alert('This columns is full!');
+                alert('This column is full!');
                 throw error;
             }
             else if (
@@ -970,13 +1035,26 @@ function logTurnStart(turnNumber) {
 // }
 
 
+function clearWinningCelebration() {
+    if (activeCelebration) {
+        activeCelebration.clear();
+        activeCelebration = null;
+    }
+}
+
 class WinningCelebration {
 
     constructor(player) {
         this.player = player;
+        this.modalTimerId = null;
+        this.balloonTimerIds = [];
+        this.winnerMessage = null;
+        this.balloons = [];
     }
 
     showWinningModal() {
+        clearWinningCelebration();
+        activeCelebration = this;
         const modal = document.getElementById("winning-modal");
         const modalContent = document.getElementById("modal-content");
     
@@ -984,11 +1062,7 @@ class WinningCelebration {
         const winnerMessage = document.createElement("div");
         winnerMessage.id = "winner-message";
         winnerMessage.textContent = `Player ${this.player} wins!! 🎉`;
-    
-        // Apply styling to the new element
-        winnerMessage.style.fontSize = "150px";
-        winnerMessage.style.color = "#3498db";
-        winnerMessage.style.fontWeight = "bold";
+        this.winnerMessage = winnerMessage;
     
         // Append the new element to the modal content
         modalContent.appendChild(winnerMessage);
@@ -1000,18 +1074,39 @@ class WinningCelebration {
         this.addBalloons(10, 5000);
     
         // Close the modal after a delay (e.g., 5 seconds)
-        setTimeout(() => {
-            modal.style.display = "none";
-            // resetGame();
-    
-            // Remove the winner message element
-            modalContent.removeChild(winnerMessage);
-
-             // Remove all balloons
-        //     while (balloonsContainer.firstChild) {
-        //         balloonsContainer.removeChild(balloonsContainer.firstChild);
-        // }
+        this.modalTimerId = setTimeout(() => {
+            this.clear();
+            if (activeCelebration === this) {
+                activeCelebration = null;
+            }
         }, 5000);
+    }
+
+    clear() {
+        if (this.modalTimerId !== null) {
+            clearTimeout(this.modalTimerId);
+            this.modalTimerId = null;
+        }
+        for (const timerId of this.balloonTimerIds) {
+            clearTimeout(timerId);
+        }
+        this.balloonTimerIds = [];
+        const modal = document.getElementById("winning-modal");
+        if (modal && modal.style) {
+            modal.style.display = "none";
+        }
+        const modalContent = document.getElementById("modal-content");
+        if (this.winnerMessage && modalContent && this.winnerMessage.parentNode === modalContent) {
+            modalContent.removeChild(this.winnerMessage);
+        }
+        this.winnerMessage = null;
+        const balloonsContainer = document.getElementById("balloons-container");
+        for (const balloon of this.balloons) {
+            if (balloonsContainer && balloon.parentNode === balloonsContainer) {
+                balloonsContainer.removeChild(balloon);
+            }
+        }
+        this.balloons = [];
     }
 
     createBalloon() {
@@ -1032,29 +1127,51 @@ class WinningCelebration {
 
         for (let i = 0; i < numBalloons; i++) {
             const balloon = this.createBalloon();
+            this.balloons.push(balloon);
             balloonsContainer.appendChild(balloon);
 
-            // Set a random position for each balloon
-            const randomX = Math.floor(Math.random() * window.innerWidth);
-            const randomY = Math.floor(Math.random() * window.innerHeight);
+            // Set a random position for each balloon within viewport bounds
+            const maxX = Math.max(0, window.innerWidth - 60);
+            const maxY = Math.max(0, window.innerHeight - 100);
+            const randomX = Math.floor(Math.random() * maxX);
+            const randomY = Math.floor(Math.random() * maxY);
             balloon.style.left = `${randomX}px`;
             balloon.style.top = `${randomY}px`;
             // Remove the balloon after the specified duration
-            setTimeout(() => {
-                balloonsContainer.removeChild(balloon);
+            const timerId = setTimeout(() => {
+                if (balloon.parentNode === balloonsContainer) {
+                    balloonsContainer.removeChild(balloon);
+                }
             }, duration);
+            this.balloonTimerIds.push(timerId);
         }
     } 
 }
 
 
+function clearNotification() {
+    if (notificationTimerId !== null) {
+        clearTimeout(notificationTimerId);
+        notificationTimerId = null;
+    }
+    const notification = document.getElementById('notification');
+    if (notification && notification.style) {
+        notification.style.display = 'none';
+        notification.textContent = '';
+    }
+}
+
+
 function showNotification(message, duration = 3000) {
+    clearNotification();
     const notification = document.getElementById('notification');
     notification.textContent = message;
     notification.style.display = 'block';
 
-    setTimeout(() => {
+    notificationTimerId = setTimeout(() => {
+        notificationTimerId = null;
         notification.style.display = 'none';
+        notification.textContent = '';
     }, duration);
 }
 

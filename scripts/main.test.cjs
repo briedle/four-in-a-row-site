@@ -68,3 +68,64 @@ for (const [ending, player, winner] of [["win", 1, 1], ["tie", 2, null]]) {
         assert.equal(board.winner, winner);
     });
 }
+
+test("board dimensions clamp to 4..10 and keep valid fallback on invalid input", () => {
+    const small = new Board(2, 3);
+    assert.equal(small.rows, 4);
+    assert.equal(small.columns, 4);
+    assert.equal(small.board.length, 4);
+    assert.equal(small.board[0].length, 4);
+
+    const large = new Board(12, 15);
+    assert.equal(large.rows, 10);
+    assert.equal(large.columns, 10);
+
+    small.reset(0, 99);
+    assert.equal(small.rows, 4);
+    assert.equal(small.columns, 10);
+
+    small.reset(Number.NaN, undefined);
+    assert.equal(small.rows, 4);
+    assert.equal(small.columns, 10);
+});
+
+test("reset cancels a pending computer move so computer turns do not overlap", () => {
+    const timers = new Map();
+    let nextId = 1;
+    const fakeEl = {
+        value: "500",
+        style: {},
+        textContent: "",
+        addEventListener() {},
+        removeEventListener() {},
+        querySelectorAll: () => [],
+    };
+    const ctx = vm.createContext({
+        console: { log() {}, error() {} },
+        document: { addEventListener() {}, getElementById: () => fakeEl },
+        setTimeout(fn) {
+            const id = nextId++;
+            timers.set(id, fn);
+            return id;
+        },
+        clearTimeout(id) {
+            timers.delete(id);
+        },
+        Event: class FakeEvent {},
+    });
+    vm.runInContext(readFileSync(join(__dirname, "main.js"), "utf8"), ctx);
+    const CtxBoard = vm.runInContext("ConnectFourBoard", ctx);
+    const CtxGame = vm.runInContext("ConnectFourGame", ctx);
+    const b = new CtxBoard(4, 4);
+    const view = { reset() {}, updateBoardView() {} };
+    const g = new CtxGame(b, view, "computer", "computer");
+    assert.equal(timers.size, 1);
+    g.reset("computer", "computer");
+    g.reset("computer", "computer");
+    assert.equal(timers.size, 1, "old pending computer move timers should be cancelled on reset");
+    const pending = [...timers.entries()];
+    timers.clear();
+    for (const [, fn] of pending) fn();
+    assert.equal(b.gameHistory.getMoveHistory().length, 1);
+});
+

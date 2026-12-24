@@ -17,7 +17,6 @@ This directory is the maintained source for verifying the user-facing behavior o
 - Interact only through visible page controls: column cells, dropdowns, number inputs, and buttons.
 - Treat commands literally; replace only `<run-id>` with the ID from `launch`.
 - Run `cleanup --run <run-id>` after every run, including failed runs. Cleanup stops only the recorded server PID and preserves all evidence.
-- Windows commands noted in `SKILL.md` were not run on Windows.
 
 ## Proof and skip reporting
 

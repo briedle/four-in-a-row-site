@@ -274,6 +274,98 @@ def check_page_ready(page: Any, expected_rows: int = 6, expected_cols: int = 7) 
     }
 
 
+def check_layout_bounds(page: Any, label: str) -> dict[str, Any]:
+    metrics = page.evaluate(
+        """() => {
+            const body = document.body;
+            const bodyStyle = getComputedStyle(body);
+            const bodyRect = body.getBoundingClientRect();
+            const border = {
+                top: parseFloat(bodyStyle.borderTopWidth) || 0,
+                right: parseFloat(bodyStyle.borderRightWidth) || 0,
+                bottom: parseFloat(bodyStyle.borderBottomWidth) || 0,
+                left: parseFloat(bodyStyle.borderLeftWidth) || 0,
+            };
+            const rectOf = (el) => {
+                const r = el.getBoundingClientRect();
+                return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+            };
+            const controls = [...document.querySelectorAll('.options-container input, .options-container select, .options-container button, .options-container label')];
+            const maxControlRight = Math.max(0, ...controls.map(el => el.getBoundingClientRect().right));
+            return {
+                viewport: { width: window.innerWidth, height: window.innerHeight },
+                docScrollWidth: document.documentElement.scrollWidth,
+                body: rectOf(body),
+                border,
+                board: rectOf(document.getElementById('gameBoard')),
+                newGame: rectOf(document.getElementById('new-game-button')),
+                options: rectOf(document.querySelector('.options-container')),
+                maxControlRight,
+            };
+        }"""
+    )
+    inner_left = metrics["body"]["left"] + metrics["border"]["left"]
+    inner_right = metrics["body"]["right"] - metrics["border"]["right"]
+    inner_bottom = metrics["body"]["bottom"] - metrics["border"]["bottom"]
+    problems: list[str] = []
+    if metrics["docScrollWidth"] > metrics["viewport"]["width"] + 1:
+        problems.append(f"horizontal overflow: scrollWidth={metrics['docScrollWidth']} > viewport={metrics['viewport']['width']}")
+    if metrics["maxControlRight"] > inner_right + 1:
+        problems.append(f"controls overflow right border: maxControlRight={metrics['maxControlRight']:.1f} > innerRight={inner_right:.1f}")
+    if metrics["board"]["left"] < inner_left - 1 or metrics["board"]["right"] > inner_right + 1:
+        problems.append(f"board overflows horizontal border: board=({metrics['board']['left']:.1f}..{metrics['board']['right']:.1f}) vs inner=({inner_left:.1f}..{inner_right:.1f})")
+    if metrics["board"]["bottom"] > inner_bottom + 1:
+        problems.append(f"board crosses bottom border: board.bottom={metrics['board']['bottom']:.1f} > bodyInnerBottom={inner_bottom:.1f}")
+    if metrics["newGame"]["right"] > inner_right + 1 or metrics["newGame"]["left"] < inner_left - 1:
+        problems.append(f"New Game button overflows horizontal border: button=({metrics['newGame']['left']:.1f}..{metrics['newGame']['right']:.1f})")
+    if metrics["newGame"]["bottom"] > inner_bottom + 1:
+        problems.append(f"New Game button crosses bottom border: button.bottom={metrics['newGame']['bottom']:.1f} > bodyInnerBottom={inner_bottom:.1f}")
+    if problems:
+        raise AssertionError(f"Layout bounds failed for {label}: " + "; ".join(problems))
+    return metrics
+
+
+def check_modal_bounds(page: Any, label: str) -> dict[str, Any]:
+    metrics = page.evaluate(
+        """() => {
+            const rectOf = (el) => {
+                const r = el.getBoundingClientRect();
+                return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+            };
+            const modal = document.getElementById('winning-modal');
+            const content = document.getElementById('modal-content');
+            const msg = document.getElementById('winner-message');
+            return {
+                viewport: { width: window.innerWidth, height: window.innerHeight },
+                docScrollWidth: document.documentElement.scrollWidth,
+                modal: rectOf(modal),
+                content: rectOf(content),
+                message: rectOf(msg),
+                messageScrollWidth: msg.scrollWidth,
+                messageClientWidth: msg.clientWidth,
+            };
+        }"""
+    )
+    vw = metrics["viewport"]["width"]
+    vh = metrics["viewport"]["height"]
+    problems: list[str] = []
+    if metrics["docScrollWidth"] > vw + 1:
+        problems.append(f"horizontal overflow during win modal: scrollWidth={metrics['docScrollWidth']} > viewport={vw}")
+    for name in ("modal", "content", "message"):
+        r = metrics[name]
+        if r["left"] < -1 or r["top"] < -1 or r["right"] > vw + 1 or r["bottom"] > vh + 1:
+            problems.append(f"{name} overflows viewport {vw}x{vh}: {r}")
+    c = metrics["content"]
+    m = metrics["message"]
+    if m["left"] < c["left"] - 1 or m["right"] > c["right"] + 1 or m["top"] < c["top"] - 1 or m["bottom"] > c["bottom"] + 1:
+        problems.append(f"winner-message overflows modal-content: message={m} vs content={c}")
+    if metrics["messageScrollWidth"] > metrics["messageClientWidth"] + 1:
+        problems.append(f"winner-message text overflows horizontally: scrollWidth={metrics['messageScrollWidth']} > clientWidth={metrics['messageClientWidth']}")
+    if problems:
+        raise AssertionError(f"Winning modal bounds failed for {label}: " + "; ".join(problems))
+    return metrics
+
+
 def open_browser_session(url: str, out_dir: Path, log_path: Path, chrome_path: str | None, callback: Any) -> dict[str, Any]:
     from playwright.sync_api import sync_playwright
 
@@ -356,8 +448,8 @@ def journey_human_vs_human(page: Any, dialogs: list[str], out_dir: Path, log_pat
         raise AssertionError(f"Expected alternating gravity stack [2,1,2,1,2,1] in col 0, got {col0}")
     before_dialogs = len(dialogs)
     click_column(page, 0, log_path)
-    if len(dialogs) != before_dialogs + 1 or "full" not in dialogs[-1].lower():
-        raise AssertionError(f"Expected full-column alert dialog, got {dialogs[before_dialogs:]}")
+    if len(dialogs) != before_dialogs + 1 or dialogs[-1] != "This column is full!":
+        raise AssertionError(f"Expected full-column alert 'This column is full!', got {dialogs[before_dialogs:]}")
     capture_evidence(page, out_dir, "02-full-column", log_path, dialog=dialogs[-1])
 
     # Reset via New Game button.
@@ -378,10 +470,27 @@ def journey_human_vs_human(page: Any, dialogs: list[str], out_dir: Path, log_pat
         raise AssertionError(f"Expected Player 1 winning modal, got display={modal_display!r}, text={winner_text!r}")
     if balloons != 10 or winning_cells != 4:
         raise AssertionError(f"Expected 10 balloons and 4 winning cells, got balloons={balloons}, winning_cells={winning_cells}")
+    check_modal_bounds(page, "desktop-1280x900-win-modal")
 
     # Wait for 5s celebration auto-dismiss so DOM returns clean before next game.
     page.wait_for_function("() => getComputedStyle(document.getElementById('winning-modal')).display === 'none'", timeout=8000)
     append_action(log_path, "modal_dismissed")
+
+    # Clicking the board after a human win must only start a new game (no extra disc, no re-triggered modal, no alert).
+    before_dialogs = len(dialogs)
+    click_column(page, 0, log_path)
+    post_win_modal = page.locator("#winning-modal").evaluate("el => getComputedStyle(el).display")
+    post_win_balloons = page.locator("#balloons-container .balloon").count()
+    capture_evidence(page, out_dir, "03b-post-human-win-click-reset", log_path, modal=post_win_modal, balloons=post_win_balloons)
+    if dialogs[before_dialogs:]:
+        raise AssertionError(f"Clicking board after human win wrongly triggered alert dialog(s): {dialogs[before_dialogs:]}")
+    if count_discs(page) != (0, 0):
+        raise AssertionError(f"Expected empty board after post-human-win board click, got {count_discs(page)}")
+    if post_win_modal != "none" or post_win_balloons != 0:
+        raise AssertionError(f"Clicking board after human win re-triggered celebration: modal={post_win_modal!r}, balloons={post_win_balloons}")
+    click_column(page, 0, log_path)
+    if count_discs(page) != (1, 0):
+        raise AssertionError(f"Expected new game to accept Player 1 move after post-win reset, got {count_discs(page)}")
 
     # Play 4x4 last-disc win (move 16 fills the last empty cell AND completes Player 2's vertical four-in-a-row).
     page.locator("#rows").fill("4")
@@ -403,11 +512,14 @@ def journey_human_vs_human(page: Any, dialogs: list[str], out_dir: Path, log_pat
     last_winner_text = page.locator("#winner-message").inner_text().strip()
     if "Player 2 wins" not in last_winner_text:
         raise AssertionError(f"Expected Player 2 win on final disc, got {last_winner_text!r}")
-    page.wait_for_function("() => getComputedStyle(document.getElementById('winning-modal')).display === 'none'", timeout=8000)
 
-    # Play 4x4 tie (all 16 cells filled with no four-in-a-row).
+    # Play 4x4 tie (all 16 cells filled with no four-in-a-row); New Game must dismiss the win modal immediately.
     page.locator("#new-game-button").click()
     append_action(log_path, "click", selector="#new-game-button")
+    if page.locator("#winning-modal").evaluate("el => getComputedStyle(el).display") != "none":
+        raise AssertionError("Expected New Game to dismiss active winning modal immediately")
+    if page.locator("#balloons-container .balloon").count() != 0:
+        raise AssertionError("Expected New Game to clear celebration balloons immediately")
     before_dialogs = len(dialogs)
     tie_moves = (0, 3, 1, 3, 2, 1, 0, 1, 2, 2, 0, 0, 3, 1, 3, 2)
     for col in tie_moves:
@@ -417,6 +529,15 @@ def journey_human_vs_human(page: Any, dialogs: list[str], out_dir: Path, log_pat
         raise AssertionError(f"Expected tie alert dialog, got {dialogs[before_dialogs:]}")
     if count_discs(page) != (8, 8) or page.locator("#gameBoard .winning-cell").count() != 0:
         raise AssertionError(f"Expected 8+8 discs and 0 winning cells on tie, got {count_discs(page)}")
+
+    # Clicking the full board after a tie must only start a new game (no full-column alert, no extra disc).
+    before_dialogs = len(dialogs)
+    click_column(page, 0, log_path)
+    capture_evidence(page, out_dir, "06-post-tie-click-reset", log_path, new_dialogs=dialogs[before_dialogs:])
+    if dialogs[before_dialogs:]:
+        raise AssertionError(f"Clicking board after tie wrongly triggered alert dialog(s): {dialogs[before_dialogs:]}")
+    if count_discs(page) != (0, 0):
+        raise AssertionError(f"Expected empty board after post-tie board click, got {count_discs(page)}")
 
     return {
         "full_column_dialog": dialogs[0],
@@ -483,13 +604,17 @@ def journey_human_vs_computer(page: Any, dialogs: list[str], out_dir: Path, log_
     if "Player 2 Wins" not in notif_text:
         raise AssertionError(f"Expected Computer win notification 'Player 2 Wins', got {notif_text!r}")
 
-    # After a computer win, clicking the board resets cleanly to 0 discs with no celebration modal.
+    # After a computer win, clicking the board resets cleanly to 0 discs with no celebration modal or lingering notification.
     click_column(page, 0, log_path)
     if count_discs(page) != (0, 0):
         raise AssertionError(f"Expected clean reset after post-computer-win board click, got {count_discs(page)}")
     modal_after_reset = page.locator("#winning-modal").evaluate("el => getComputedStyle(el).display")
     if modal_after_reset != "none":
         raise AssertionError(f"Unexpected winning modal after post-computer-win reset: {modal_after_reset!r}")
+    notif_after_reset = page.locator("#notification").evaluate("el => getComputedStyle(el).display")
+    capture_evidence(page, out_dir, "03b-post-computer-win-reset", log_path, notification_display=notif_after_reset)
+    if notif_after_reset != "none":
+        raise AssertionError(f"Expected computer win notification to hide on new game reset, got display={notif_after_reset!r}")
 
     # Computer vs Human: Player 1 = Computer drops opening disc automatically, then Human replies.
     page.locator("#player2-type-selector").select_option("human")
@@ -519,13 +644,32 @@ def journey_computer_vs_computer(page: Any, dialogs: list[str], out_dir: Path, l
     page.locator("#columns").fill("4")
     page.locator("#updateBoardSize").click()
     check_page_ready(page, expected_rows=4, expected_cols=4)
-    # Enter a value below 100ms to confirm minimum delay clamping works without error.
-    page.locator("#delay-time").fill("50")
     capture_evidence(page, out_dir, "01-ready-4x4", log_path)
-
+    # Pressing New Game repeatedly while a computer move is pending must cancel earlier timers (no overlapping moves).
+    page.locator("#delay-time").fill("600")
     page.locator("#player2-type-selector").select_option("computer")
     page.locator("#player1-type-selector").select_option("computer")
-    append_action(log_path, "select_mode", player1="computer", player2="computer")
+    append_action(log_path, "select_mode", player1="computer", player2="computer", delay=600)
+    page.wait_for_timeout(150)
+    page.locator("#new-game-button").click()
+    append_action(log_path, "click", selector="#new-game-button", note="cancel pending move 1")
+    page.wait_for_timeout(150)
+    page.locator("#new-game-button").click()
+    append_action(log_path, "click", selector="#new-game-button", note="cancel pending move 2")
+    page.wait_for_function(
+        "() => document.querySelectorAll('#gameBoard .player-1, #gameBoard .player-2').length >= 1",
+        timeout=COMPUTER_TIMEOUT_MS,
+    )
+    page.wait_for_timeout(350)
+    overlap_discs = sum(count_discs(page))
+    capture_evidence(page, out_dir, "01b-after-new-game-cancel", log_path, discs_after_cancel=overlap_discs)
+    if overlap_discs != 1:
+        raise AssertionError(f"Overlapping computer moves after New Game: expected 1 disc after first turn + 350ms (< 600ms delay), got {overlap_discs}")
+
+    # Enter a value below 100ms to confirm minimum delay clamping works without error.
+    page.locator("#delay-time").fill("50")
+    page.locator("#new-game-button").click()
+    append_action(log_path, "start_fast_cvc", delay=50)
 
     page.wait_for_function(
         """() =>
@@ -551,13 +695,32 @@ def journey_computer_vs_computer(page: Any, dialogs: list[str], out_dir: Path, l
     page.locator("#player2-type-selector").select_option("human")
     if count_discs(page) != (0, 0):
         raise AssertionError(f"Expected empty board after mode switch, got {count_discs(page)}")
-    return {"p1_discs": p1, "p2_discs": p2, "winning_cells": win_cells, "notification": notif_text}
+    return {"discs_after_cancel": overlap_discs, "p1_discs": p1, "p2_discs": p2, "winning_cells": win_cells, "notification": notif_text}
 
 
 def journey_board_configuration(page: Any, dialogs: list[str], out_dir: Path, log_path: Path) -> dict[str, Any]:
     check_page_ready(page, expected_rows=6, expected_cols=7)
     page.locator("#player2-type-selector").select_option("human")
     capture_evidence(page, out_dir, "01-default-6x7", log_path)
+    check_layout_bounds(page, "desktop-1280x900-6x7")
+
+    # Out-of-range dimensions must clamp to 4..10 and show the clamped numbers in the inputs.
+    for req_rows, req_cols, exp_rows, exp_cols in (
+        ("3", "2", 4, 4),
+        ("12", "15", 10, 10),
+        ("", "0", 10, 4),
+    ):
+        page.locator("#rows").fill(req_rows)
+        page.locator("#columns").fill(req_cols)
+        page.locator("#updateBoardSize").click()
+        append_action(log_path, "resize_board_clamped", requested=[req_rows, req_cols], expected=[exp_rows, exp_cols])
+        check_page_ready(page, expected_rows=exp_rows, expected_cols=exp_cols)
+        shown_rows = page.locator("#rows").input_value()
+        shown_cols = page.locator("#columns").input_value()
+        if shown_rows != str(exp_rows) or shown_cols != str(exp_cols):
+            raise AssertionError(
+                f"Expected inputs to display clamped size ({exp_rows}, {exp_cols}), got ({shown_rows!r}, {shown_cols!r})"
+            )
 
     # Resize to 4x5 and confirm moves land at the bottom row.
     page.locator("#rows").fill("4")
@@ -571,7 +734,7 @@ def journey_board_configuration(page: Any, dialogs: list[str], out_dir: Path, lo
     if board_4x5[3][4] != 1:
         raise AssertionError(f"Expected disc at bottom-right (3,4) on 4x5 board, got {board_4x5}")
 
-    # Resize to 10x10 max documented size and confirm rightmost column works.
+    # Resize to 10x10 max documented size and confirm rightmost column works and fits inside the page border.
     page.locator("#rows").fill("10")
     page.locator("#columns").fill("10")
     page.locator("#updateBoardSize").click()
@@ -582,6 +745,7 @@ def journey_board_configuration(page: Any, dialogs: list[str], out_dir: Path, lo
     capture_evidence(page, out_dir, "03-resized-10x10", log_path)
     if board_10x10[9][9] != 1:
         raise AssertionError("Expected disc at bottom-right (9,9) on 10x10 board")
+    check_layout_bounds(page, "desktop-1280x900-10x10")
 
     # Restore 6x7, verify player selector change and New Game both reset mid-game discs.
     page.locator("#rows").fill("6")
@@ -604,7 +768,31 @@ def journey_board_configuration(page: Any, dialogs: list[str], out_dir: Path, lo
     if count_discs(page) != (0, 0):
         raise AssertionError(f"Expected empty board after switching Player 2 selector, got {count_discs(page)}")
 
-    return {"tested_sizes": ["6x7", "4x5", "10x10"], "resets": ["updateBoardSize", "new-game-button", "player-selector"]}
+    # Phone viewport (390x844): verify fresh load 6x7, 10x10, and win modal all fit cleanly inside border and viewport.
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.reload(wait_until="networkidle")
+    check_page_ready(page, expected_rows=6, expected_cols=7)
+    capture_evidence(page, out_dir, "05-phone-6x7", log_path, viewport="390x844")
+    check_layout_bounds(page, "phone-390x844-6x7")
+
+    page.locator("#player2-type-selector").select_option("human")
+    page.locator("#rows").fill("10")
+    page.locator("#columns").fill("10")
+    page.locator("#updateBoardSize").click()
+    check_page_ready(page, expected_rows=10, expected_cols=10)
+    capture_evidence(page, out_dir, "06-phone-10x10", log_path, viewport="390x844")
+    check_layout_bounds(page, "phone-390x844-10x10")
+
+    for col in (0, 0, 1, 1, 2, 2, 3):
+        click_column(page, col, log_path)
+    capture_evidence(page, out_dir, "07-phone-win-modal", log_path, viewport="390x844")
+    check_modal_bounds(page, "phone-390x844-win-modal")
+
+    return {
+        "tested_sizes": ["6x7", "4x4 (clamped)", "10x10 (clamped)", "10x4 (clamped)", "4x5", "10x10"],
+        "viewports": ["1280x900", "390x844"],
+        "resets": ["updateBoardSize", "new-game-button", "player-selector"],
+    }
 
 
 JOURNEYS = {

@@ -1,16 +1,16 @@
 html {
     font-size: 20px; /* px means "pixels": the base font size is now 10 pixels high */
     font-family: "Open Sans", sans-serif; /* this should be the rest of the output you got from Google Fonts */
-  }
-
-  html, body {
     margin: 0;
     padding: 0;
-    height: 100vh; /* Full height of the viewport */
-    width: 100vw; /* Full width of the viewport */
-}
+    background-color: #ff9500;
+  }
 
-body {
+  body {
+    margin: 0;
+    padding: 0 12px 20px;
+    min-height: 100vh;
+    width: 100%;
     background-color: #ff9500;
     border: 5px solid black;
     box-sizing: border-box; /* Include padding and border in the element's total width and height */
@@ -21,7 +21,8 @@ body {
 
   h1 {
     margin: 0;
-    padding: 20px 0;
+    padding: clamp(10px, 2vh, 18px) 0;
+    font-size: clamp(1.25rem, 4vw, 2rem);
     color: #00539f;
     text-shadow: 2px 2px 1px black;
     text-align: center;
@@ -50,7 +51,9 @@ body {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    padding: 10px;
+    padding: 12px 20px;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
     background-color: black;
     color: white;
     text-align: center;
@@ -69,49 +72,56 @@ body {
     height: 100px;  */
     /* flex: 1 0 14%; 
     height: calc(14vw - 4px); */
+    box-sizing: border-box;
     border: 1px solid black;
     margin: 2px;
     /* Additional styling */
 }
 
 .winning-cell {
-  border: 2px solid black; /* Style for highlighting winning cells */
+  border: 3px solid black; /* Style for highlighting winning cells */
 }
 
 .options-container {
-  margin-bottom: 20px; 
+  margin: 0 auto 14px;
   display: flex;
-  flex-wrap: nowrap;
   flex-direction: column;
-}
-
-.player-selection, .board-configuration {
-  display: flex;
-  flex-wrap: nowrap;
   align-items: center;
-  margin-bottom: 20px; /* Adds some space between the rows */
+  gap: 10px;
+  max-width: 100%;
 }
 
-.player-selection label, .player-selection select,
-.board-configuration label, .board-configuration input, .board-configuration button {
-    margin-right: 20px; /* Adds some space between elements within a row */
+.player-selection,
+.board-configuration,
+.delay-configuration {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  max-width: 100%;
+  font-size: clamp(0.8rem, 2.5vw, 1rem);
+}
+
+.board-configuration input,
+.delay-configuration input {
+  width: 4.5em;
 }
 
 #gameBoard {
-  margin-top: 20px;
   display: flex;
   justify-content: center;
   align-items: center;
   flex-direction: column; /* Stack rows vertically */
-  margin: auto; /* For horizontal centering if the container is block-level */
-  max-width: 90vw;
+  margin: 0 auto; /* For horizontal centering if the container is block-level */
+  max-width: 100%;
 }
 
 #new-game-button {
   display: block;
-  margin: 20px auto;
+  margin: 16px auto 0;
   font-size: 20px; /* Larger font size */
-  padding: 15px 30px; /* Larger padding for bigger button */
+  padding: 12px 28px; /* Larger padding for bigger button */
   background-color: #4CAF50; /* Eye-catching background color */
   color: white; /* Contrast text color for visibility */
   border: none;
@@ -120,6 +130,7 @@ body {
   /* margin-top: 20px; */
   font-weight: bold; /* Optional: Makes the text bold */
   box-shadow: 3px 3px 10px rgba(0, 0, 0, 0.2); /* Optional: Adds a subtle shadow for a 3D effect */
+  max-width: 100%;
 }
 
 #new-game-button:hover {
@@ -151,30 +162,36 @@ body {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 40%;
-    height: 40%;
+    width: min(90vw, 560px);
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+    padding: 16px;
+    box-sizing: border-box;
+    border-radius: 24px;
     background-color: rgba(0, 0, 0, 0.5);
-    align-items: center;
-    justify-content: center;
-    z-index: 1;
+    z-index: 1000;
+    overflow: auto;
 }
 
 .modal-content {
     background-color: #fff;
-    padding: 40px; /* Increase padding for more space */
-    border-radius: 20px; /* Round corners more */
+    padding: clamp(20px, 4vw, 36px); /* Increase padding for more space */
+    border-radius: 18px; /* Round corners more */
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2); /* Add a subtle box shadow */
-    max-width: 600px; /* Set maximum width for responsiveness */
+    max-width: 100%; /* Set maximum width for responsiveness */
+    box-sizing: border-box;
     text-align: center;
     position: relative;
 }
 
 /* Style for the winning message */
 #winner-message {
-    font-size: 20vw;
+    font-size: clamp(1.4rem, 5vw, 3rem);
+    line-height: 1.2;
     color: #3498db; 
     font-weight: bold;
     text-align: center;
+    overflow-wrap: break-word;
 }
 
 /* Center the modal content */
@@ -186,10 +203,17 @@ body {
 }
 
 /* Balloon Styles */
+#balloons-container {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 999;
+}
+
 .balloon {
-    position: relative;
-    width: 5vw;
-    height: 5vh;
+    width: clamp(28px, 4vw, 52px);
+    height: clamp(32px, 5vh, 52px);
     background-color: #f00; /* Balloon color */
     border-radius: 50% 50% 50% 50% / 70% 70% 30% 30%;
     position: absolute;
