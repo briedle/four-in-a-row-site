@@ -1,0 +1,6 @@
+# A shortcut to the game on a Windows PC. It opens in a Chrome window of its own.
+
+["Four in a Row"]
+about = "Play the two-player board game."
+icon = "images/four.ico"
+open = "https://briedle.github.io/four-in-a-row-site/"

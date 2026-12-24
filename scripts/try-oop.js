@@ -122,7 +122,7 @@ class ConnectFourBoard {
         // update legal moves, and if no legal moves remain, then 
         // we want to return 'tie'
         this.updateLegalMoves()
-        if (this.legalMoves.length === 0) {
+        if (this.legalMoves.length === 0 && this.gameState === 'undecided') {
             this.gameState = 'tie';
         }
         // finally notify the boardView(s) about the board being updated.
