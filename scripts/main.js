@@ -75,28 +75,10 @@ class GameHistory {
         this.moves.push({ column, player, row });
     }
 
-    getLastMove() {
-        // Retrieve the last move; returns undefined if no moves have been made
-        return this.moves.length > 0 ? this.moves[this.moves.length - 1] : undefined;
-    }
-
-    undoLastMove() {
-        // Remove the last move from the history
-        return this.moves.pop();
-    }
-
-    reset() {
-        // Clear the move history
-        this.moves = [];
-    }
-
     getMoveHistory() {
         // Return a copy of the move history
         return [...this.moves];
     }
-
-    // Additional methods can be added here for more complex functionalities
-    // like replaying the game from history, analyzing move patterns, etc.
 }
 
 
@@ -112,7 +94,7 @@ class ConnectFourBoard {
         this.updateLegalMoves()  
         this.mostRecentMove = {row: null, column: null};
         this.mostRecentPlayer = null;
-        // gameState will be either 'undecided', 'win' or 'draw'
+        // gameState will be either 'undecided', 'win' or 'tie'
         this.gameState = 'undecided'
         this.winner = null;
         this.winningCells = null;
@@ -151,7 +133,6 @@ class ConnectFourBoard {
      * 
      * @param {number} column - the column where the move was attempted to be made
      * @param {number} player - the player number (1 or 2) attempting to make the move 
-     * @returns -- need to think about this; it is going to need to return something like "illegal", "winner" or "tie" I think.
      */
     updateBoard(column, player) {
         // Make sure player is either 1 or 2
@@ -189,7 +170,7 @@ class ConnectFourBoard {
         this.board = [];
         for (let i = 0; i < this.rows; i++) {
             let row = new Array(this.columns).fill(0); // Filling the row with 0s (empty spaces)
-            this.board.push(row); // Adding the row at the beginning of the array
+            this.board.push(row); // Adding the row at the end of the array
         }
     }
 
@@ -210,7 +191,6 @@ class ConnectFourBoard {
      * @returns {number} the row of where the piece landed
      */
     addMoveToBoard(column, player) {
-        // Note to self:  This feels like it could be wrong.  This looks like it will be starting at the top of the board and, for that column,  if there is zero there it will make the move there.
         for (let row = this.board.length - 1; row >= 0; row--) {
             if (this.board[row][column] === 0) {
                 this.board[row][column] = player;
@@ -219,47 +199,9 @@ class ConnectFourBoard {
         }
     }
 
-    undoMove() {
-        // Retrieve the last move
-        const lastMove = this.gameHistory.undoLastMove();
-    
-        // Check if there is a move to undo
-        if (lastMove) {
-            // Remove the last piece placed
-            this.board[lastMove.row][lastMove.column] = 0;
-    
-            // Revert the most recent move and player
-            // If there are no more moves, reset these to null
-            if (this.gameHistory.getMoveHistory().length > 0) {
-                const previousMove = this.gameHistory.getLastMove();
-                this.mostRecentMove = { row: previousMove.row, column: previousMove.column };
-                this.mostRecentPlayer = previousMove.player;
-            } else {
-                this.mostRecentMove = { row: null, column: null };
-                this.mostRecentPlayer = null;
-            }
-    
-            // Reset game state
-            // Here you may need to re-check for a winner if you're undoing a winning move
-            // For simplicity, we'll set it to 'undecided', but consider more complex logic
-            this.gameState = 'undecided';
-            this.winner = null;
-            this.winningCells = null;
-    
-            // Update legal moves as the last move's column is now available again
-            if (!this.legalMoves.includes(lastMove.column)) {
-                this.legalMoves.push(lastMove.column);
-            }
-    
-            // If you have an observer pattern in place, notify the observers
-            this.notifyBoardViews();
-        }
-    }
-    
     /**
      * Checks whether `player` won the game.  If so, updates this.gameState to 'win', this.winner = player and updates this.winningCells to be the cells that caused the win.
      * @param {number} player The number of the player (either 1 or 2)
-     * @returns 
      */
     checkWin(player) {
         // Check horizontal
@@ -343,7 +285,6 @@ class ConnectFourBoard {
                 }
             }
         }
-        return false
     }
 
     /**
@@ -416,11 +357,7 @@ class ConnectFourBoardView {
             )
         ));
         const cellHeight = cellWidth;
-        // console.log(`window.innerWidth: ${window.innerWidth}`)
-        // console.log(`window.innerHeight: ${window.innerHeight}`)
-        // console.log(`cell width: ${cellWidth}`)
-        // console.log(`cell height: ${cellHeight}`)
-    
+
         for (let row = 0; row < this.board.rows; row++) {
             const rowDiv = document.createElement('div');
             rowDiv.className = 'board-row';
@@ -472,41 +409,6 @@ class ConnectFourBoardView {
     }
 }
 
-// function addBoardListener(gameBoard, game) {
-//     const boundHandleBoardClick = function(event) {
-//         console.log('Board click listener triggered');
-//         handleBoardClick(event, game);
-//     };
-//     gameBoard.addEventListener('click', boundHandleBoardClick);
-//     // Optionally store the bound function on the game object to remove it later
-//     game.boundHandleBoardClick = boundHandleBoardClick;
-//     console.log('Board listener added');
-// }
-
-// function removeBoardListener(gameBoard, game) {
-//     if (gameBoard && game.boundHandleBoardClick) {
-//         gameBoard.removeEventListener('click', game.boundHandleBoardClick);
-//         console.log('Board listener removed');
-//         game.boundHandleBoardClick = null; // Clean up the reference
-//     } else {
-//         console.log('No board listener found to remove');
-//     }
-// }
-
-// function handleBoardClick(event, game) {
-//     if (event.target && event.target.matches('.board-cell')) {
-//         // console.log(`click on something`)
-//         // Take away any ability to affect board until after the current move
-//         // has been accounted for.
-//         var gameBoard = document.getElementById('gameBoard');
-//         // Immediately remove the event listener to prevent further moves
-//         removeBoardListener(gameBoard, game);
-//         const clickedColumn = parseInt(event.target.dataset.column);
-//         game.play(clickedColumn);
-
-//     }
-// }
-
 class ConnectFourGame {
 
     constructor(board, boardView, player1Type, player2Type) {
@@ -521,15 +423,6 @@ class ConnectFourGame {
         this.currentPlayerType = this.player1Type;
         console.log(`current player: ${this.currentPlayer}`)
         console.log(`current player type: ${this.currentPlayerType}`)
-        // Bind the event handler to this instance
-        // this.boundHandleBoardClick = (event) => handleBoardClick(event, this);
-        // Define resetListener as an arrow function so that 'this' is automatically 
-        // bound to the ConnectFourGame instance
-        // this.resetListener = () => {
-        //     this.reset(this.player1Type, this.player2Type);
-        //     var gameBoard = document.getElementById('gameBoard');
-        //     gameBoard.removeEventListener('click', this.resetListener);
-        // };
         // Define the click handler function as an arrow function so that 'this' is
         // automatically bound to the ConnectFourGame instance, even when
         // it is called by the event listener.
@@ -588,9 +481,6 @@ class ConnectFourGame {
         if (this.board.gameState !== 'undecided') {
             return;
         }
-        // if (this.currentPlayerType === 'computer') {
-        //     column = this.executeComputerMove();
-        // }
         try {
             this.registerMove(column);
         } catch (error) {
@@ -654,13 +544,6 @@ class ConnectFourGame {
             console.log('Board listener removed');
         }
     }
-    
-    // resetListener() {
-    //     this.reset(this.player1Type, this.player2Type);
-    //     // Remove event listeners to prevent multiple resets
-    //     var gameBoard = document.getElementById('gameBoard');
-    //     gameBoard.removeEventListener('click', this.boundResetListener);
-    // }
     
     executeComputerMove() {
         console.log('executeComputerMove called')
@@ -808,7 +691,7 @@ class ComputerPlayer {
             }
         }  
         console.log('ComputerPlayer.makeComputerMove finished')
-        return bestMove !== null ? bestMove : this.chooseRandomMove();
+        return bestMove;
     }
     
     minimax(board, depth, alpha, beta, maximizingPlayer) {
@@ -982,57 +865,7 @@ class ComputerPlayer {
     
         return 0;
     }
-    
-    
-
-    chooseRandomMove() {
-        let legalMoves = this.board.legalMoves;
-        let randomIndex = Math.floor(Math.random() * legalMoves.length);
-        return legalMoves[randomIndex];
-    }
 }
-
-
-function logTurnStart(turnNumber) {
-    console.log('%cStart of Turn ' + turnNumber, 'font-weight: bold; color: red; font-size: 16px;');
-}
-
-
-// class ComputerPlayer {
-//     constructor(board, player) {
-//         this.board = board;
-//         this.player = player;
-        
-//     }
-
-//     makeComputerMove() {
-//         let legalMoves = this.board.legalMoves;
-
-//         // Check if there's a winning move available
-//         for (let move of legalMoves) {
-//             // Make a copy of the board
-//             let boardCopy = this.board.clone();
-//             // Assume the opponent is the other player
-//             let opponent = this.player === 1 ? 2 : 1;
-//             boardCopy.updateBoard(move, opponent);
-//             if (boardCopy.gameState === 'win') {
-//                 return move; // Block the opponent's winning move
-//             }
-
-//             // Try the move
-//             boardCopy.updateBoard(move, this.player);
-
-//             // Check if the move is a winning one
-//             if (boardCopy.gameState === 'win') {
-//                 return move;
-//             }
-//         }
-
-//         // If there's no winning move, make a random move
-//         let randomIndex = Math.floor(Math.random() * legalMoves.length);
-//         return legalMoves[randomIndex];
-//     }
-// }
 
 
 function clearWinningCelebration() {
@@ -1174,22 +1007,3 @@ function showNotification(message, duration = 3000) {
         notification.textContent = '';
     }, duration);
 }
-
-
-
-// let t = new ConnectFourBoard(6, 7);
-// let tView = new ConnectFourBoardView(t);
-// t.updateBoard(1, 1);
-// t.updateBoard(1, 2);
-// t.updateBoard(2, 1);
-// t.updateBoard(0, 1);
-// console.log('Before winning move:');
-// console.log(t.gameState);
-// console.log(t.winner);
-// console.log(t.winningCells);
-// t.updateBoard(3, 1);
-// console.log('After winnning move:')
-// console.log(t.gameState);
-// console.log(t.winner);
-// console.log(t.winningCells);
-// console.log(t.board);

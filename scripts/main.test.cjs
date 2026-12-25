@@ -47,13 +47,6 @@ test("a full column refuses another disc", () => {
     assert.throws(() => board.updateBoard(0, 1), { name: "IllegalMoveError" });
 });
 
-test("undo takes the last disc back and opens its column again", () => {
-    const board = play([0, 0, 0, 0, 0, 0]);
-    board.undoMove();
-    assert.equal(board.board[0][0], 0);
-    assert.ok(board.legalMoves.includes(0));
-});
-
 for (const [ending, player, winner] of [["win", 1, 1], ["tie", 2, null]]) {
     test(`the disc that fills the board can end the game in a ${ending}`, () => {
         const board = new Board(4, 4);
