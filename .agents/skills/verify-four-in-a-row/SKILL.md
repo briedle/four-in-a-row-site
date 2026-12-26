@@ -38,7 +38,7 @@ uv run --script .agents/skills/verify-four-in-a-row/scripts/control_four_in_a_ro
 `doctor` confirms the recorded PID is alive, owns the recorded port (`Get-NetTCPConnection -LocalPort <port> -State Listen` on Windows; `/proc/net/tcp` + `/proc/<pid>/fd` on Linux), matches the file hashes recorded at launch, serves HTTP 200 for `index.html`, `styles/style.css`, and `scripts/main.js`, and renders 42 non-zero `.board-cell` elements in headless Chrome with zero `pageerror`s. Require `PASS doctor` and exit 0. Use `--live` in place of `--run <run-id>` to check the published site.
 
 Manual port-ownership check:
-- Windows PowerShell: `Get-NetTCPConnection -LocalPort <port> -State Listen | Select-Object LocalPort,OwningProcess`
+- PowerShell 7: `Get-NetTCPConnection -LocalPort <port> -State Listen | Select-Object LocalPort,OwningProcess`
 - Linux bash: `ss -ltnp "sport = :<port>"`
 
 ## Drive
@@ -81,7 +81,7 @@ uv run --script .agents/skills/verify-four-in-a-row/scripts/control_four_in_a_ro
 `cleanup` checks that the recorded PID still owns the recorded port, stops only that PID, removes temporary scratch files, and verifies `state.json`, `actions.jsonl`, and screenshots remain intact. Never kill processes by name (`taskkill /IM`, `Stop-Process -Name`, `pkill`).
 
 Manual PID-only teardown if a run was interrupted (confirm the PID from `state.json` first):
-- Windows PowerShell: `Stop-Process -Id <pid>`
+- PowerShell 7: `Stop-Process -Id <pid>`
 - Linux bash: `kill <pid>`
 
 ## Helpers

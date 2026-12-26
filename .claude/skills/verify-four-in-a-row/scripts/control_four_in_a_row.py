@@ -72,7 +72,7 @@ def pid_alive(pid: int) -> bool:
         return False
     if WINDOWS:
         proc = subprocess.run(
-            ["powershell", "-NoProfile", "-Command", f"if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{ 'ALIVE' }}"],
+            ["pwsh.exe", "-NoProfile", "-NonInteractive", "-Command", f"if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{ 'ALIVE' }}"],
             capture_output=True,
             text=True,
             check=False,
@@ -99,8 +99,9 @@ def pid_owns_port(pid: int, port: int) -> bool:
     if WINDOWS:
         proc = subprocess.run(
             [
-                "powershell",
+                "pwsh.exe",
                 "-NoProfile",
+                "-NonInteractive",
                 "-Command",
                 f"(Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue).OwningProcess",
             ],
@@ -145,7 +146,7 @@ def stop_pid(pid: int) -> bool:
         return True
     if WINDOWS:
         subprocess.run(
-            ["powershell", "-NoProfile", "-Command", f"Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue"],
+            ["pwsh.exe", "-NoProfile", "-NonInteractive", "-Command", f"Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue"],
             capture_output=True,
             check=False,
         )
