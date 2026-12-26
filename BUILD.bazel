@@ -1,0 +1,28 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("//bazel:js.bzl", "NODE_TESTS", "node_test")
+
+# One package for the whole site. Every file is plain JavaScript, which Gazelle skips by default.
+# gazelle:js enabled
+# gazelle:generation_mode update_only
+# gazelle:js_files **/*.{js,cjs,mjs}
+# The tests join by glob below.
+# gazelle:exclude **/*.test.*
+
+node_test(
+    name = "tests",
+    # Only one of the patterns matches.
+    srcs = glob(
+        NODE_TESTS,
+        allow_empty = True,
+    ),
+    data = [":four-in-a-row-site"],
+)
+
+js_library(
+    name = "four-in-a-row-site",
+    srcs = [
+        "scripts/main.js",
+        "scripts/scratch-code.js",
+        "scripts/try-oop.js",
+    ],
+)
