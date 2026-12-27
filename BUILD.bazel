@@ -1,4 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("//bazel:checks.bzl", "site_check")
 load("//bazel:js.bzl", "NODE_TESTS", "node_test")
 
 # One package for the whole site. Every file is plain JavaScript, which Gazelle skips by default.
@@ -16,6 +17,22 @@ node_test(
         allow_empty = True,
     ),
     data = [":four-in-a-row-site"],
+)
+
+site_check(
+    name = "site_check",
+    data = glob(
+        ["**"],
+        exclude = [
+            ".agents/**",
+            ".claude/**",
+            ".gitignore",
+            "BUILD.bazel",
+            "README.md",
+            "shortcuts.toml",
+            "**/*.test.*",
+        ],
+    ),
 )
 
 js_library(
