@@ -865,7 +865,8 @@ def cmd_launch(args: argparse.Namespace) -> int:
     ]
     kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL}
     if WINDOWS:
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+        # DETACHED_PROCESS would let uv's Python open a visible console.
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     else:
         kwargs["start_new_session"] = True
 
